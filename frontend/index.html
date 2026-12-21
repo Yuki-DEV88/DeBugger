@@ -1,0 +1,1850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeBugger — Code Analyzer &amp; Fix Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      /* Auxia-inspired Blue & Cream palette */
+      --blue: #0b4fff;
+      --blue-hover: #2461ff;
+      --blue-tint: #eef3ff;
+      --blue-soft: #dce6ff;
+      --blue-border: rgba(11, 79, 255, 0.22);
+
+      --oat: #f0efe3;
+      --oat-2: #e5e4d6;
+      --paper: #fbfaf4;
+      --white: #ffffff;
+
+      --ink: #0c0f1e;
+      --text: #1d1d1f;
+      --mute: #63625a;
+      --border: rgba(12, 15, 30, 0.09);
+      --border-strong: rgba(12, 15, 30, 0.16);
+
+      /* Severity colors tuned for cream/white surfaces */
+      --sev-critical: #b42318;
+      --sev-critical-bg: #fef3f2;
+      --sev-critical-border: #fecdca;
+
+      --sev-high: #c4320a;
+      --sev-high-bg: #fff4ed;
+      --sev-high-border: #ffd6ae;
+
+      --sev-medium: #a15c07;
+      --sev-medium-bg: #fffaeb;
+      --sev-medium-border: #fedf89;
+
+      --sev-low: #0b4fff;
+      --sev-low-bg: #eef3ff;
+      --sev-low-border: #c7d7fe;
+
+      --sev-none: #067647;
+      --sev-none-bg: #ecfdf3;
+      --sev-none-border: #abefc6;
+
+      /* Unified radius scale */
+      --r-card: 24px;
+      --r-panel: 16px;
+      --r-btn: 12px;
+      --r-pill: 999px;
+
+      /* Motion & spacing */
+      --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+      --shadow-frame: 0 24px 60px rgba(11, 79, 255, 0.18), 0 4px 14px rgba(12, 15, 30, 0.06);
+      --shadow-card: 0 1px 2px rgba(12, 15, 30, 0.04), 0 12px 32px rgba(12, 15, 30, 0.05);
+      --gutter: clamp(18px, 3.6vw, 40px);
+      --max-w: 1180px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--oat);
+      color: var(--text);
+      font: 500 15.5px/1.48 "Inter", "Helvetica Neue", Arial, sans-serif;
+      letter-spacing: -0.012em;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+    }
+
+    h1, h2, h3, h4, p, ul, pre {
+      margin: 0;
+      padding: 0;
+    }
+
+    h1, h2, h3, h4 {
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    button {
+      font: inherit;
+      letter-spacing: inherit;
+      color: inherit;
+      cursor: pointer;
+      background: none;
+      border: 0;
+      padding: 0;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    code {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88em;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 var(--gutter);
+    }
+
+    /* Navigation */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      height: 74px;
+      display: flex;
+      align-items: center;
+      background: rgba(240, 239, 227, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav .container {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.035em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--blue);
+      display: grid;
+      place-items: center;
+      color: #fff;
+    }
+
+    .brand-mark svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 14.5px;
+      color: var(--mute);
+    }
+
+    .nav-links a {
+      transition: color 0.2s var(--ease);
+    }
+
+    .nav-links a:hover {
+      color: var(--ink);
+    }
+
+    .nav-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--r-pill);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+      background: var(--paper);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--mute);
+      transition: background 0.25s var(--ease), box-shadow 0.25s var(--ease);
+    }
+
+    .pill.online .status-dot {
+      background: #12b76a;
+      box-shadow: 0 0 0 3px rgba(18, 183, 106, 0.2);
+    }
+
+    .pill.offline .status-dot {
+      background: #f04438;
+      box-shadow: 0 0 0 3px rgba(240, 68, 56, 0.2);
+    }
+
+    /* Unified Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 42px;
+      padding: 0 18px;
+      border-radius: var(--r-btn);
+      font-size: 14.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background 0.2s var(--ease), border-color 0.2s var(--ease), transform 0.15s var(--ease), opacity 0.2s var(--ease);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--blue);
+      color: #fff;
+      border: 1px solid transparent;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--blue-hover);
+    }
+
+    .btn-subtle {
+      background: var(--oat);
+      color: var(--ink);
+      border: 1px solid var(--border);
+    }
+
+    .btn-subtle:hover:not(:disabled) {
+      background: var(--oat-2);
+      border-color: var(--border-strong);
+    }
+
+    .btn-sm {
+      height: 34px;
+      padding: 0 13px;
+      font-size: 13px;
+      border-radius: 10px;
+    }
+
+    .btn.copied {
+      background: var(--sev-none) !important;
+      border-color: var(--sev-none) !important;
+      color: #fff !important;
+    }
+
+    /* Unified Cards */
+    .card {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 16px 22px;
+      background: var(--paper);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-header-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .card-body {
+      padding: 22px;
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 22px;
+      background: var(--paper);
+      border-top: 1px solid var(--border);
+    }
+
+    /* Hero Section */
+    main {
+      padding-bottom: 84px;
+    }
+
+    .hero {
+      padding: clamp(48px, 6.5vw, 82px) 0 24px;
+    }
+
+    .hero-copy {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      align-items: end;
+      gap: 24px 48px;
+      margin-bottom: clamp(28px, 3.6vw, 44px);
+    }
+
+    .hero h1 {
+      font-size: clamp(42px, 6vw, 76px);
+      line-height: 0.96;
+      letter-spacing: -0.048em;
+      color: var(--ink);
+    }
+
+    .hero h1 span {
+      color: var(--blue);
+    }
+
+    .hero p {
+      font-size: clamp(16px, 1.25vw, 18.5px);
+      line-height: 1.44;
+      color: var(--mute);
+      max-width: 420px;
+      justify-self: end;
+    }
+
+    /* Auxia signature electric blue outer frame around cream/white studio */
+    .blue-frame {
+      padding: clamp(10px, 1.3vw, 16px);
+      border-radius: calc(var(--r-card) + 12px);
+      background: var(--blue);
+      box-shadow: var(--shadow-frame);
+    }
+
+    .blue-frame .card {
+      border: 0;
+      box-shadow: 0 4px 18px rgba(12, 15, 30, 0.08);
+    }
+
+    .sample-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .sample-label {
+      font-size: 12.5px;
+      color: var(--mute);
+      margin-right: 4px;
+    }
+
+    .chip-btn {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: var(--r-pill);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+      background: var(--white);
+      border: 1px solid var(--border);
+      transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+    }
+
+    .chip-btn:hover {
+      background: var(--blue-tint);
+      border-color: var(--blue-border);
+      color: var(--blue);
+    }
+
+    /* Harmonized Cream/White Code Editor */
+    .editor-wrap {
+      display: grid;
+      grid-template-columns: 50px minmax(0, 1fr);
+      background: var(--white);
+    }
+
+    .gutter {
+      padding: 20px 10px 20px 0;
+      text-align: right;
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      line-height: 1.65;
+      color: #9e9c90;
+      background: #f8f7f0;
+      border-right: 1px solid var(--border);
+      user-select: none;
+      overflow: hidden;
+      white-space: pre;
+    }
+
+    #codeInput {
+      width: 100%;
+      min-height: 250px;
+      height: 270px;
+      padding: 20px 22px;
+      border: 0;
+      resize: vertical;
+      background: var(--white);
+      color: var(--ink);
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px;
+      line-height: 1.65;
+      tab-size: 4;
+      outline: none;
+    }
+
+    #codeInput::placeholder {
+      color: #a6a498;
+    }
+
+    .hint {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      color: var(--mute);
+    }
+
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      height: 23px;
+      padding: 0 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-family: "JetBrains Mono", monospace;
+      color: var(--ink);
+      background: var(--white);
+      border: 1px solid var(--border-strong);
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+      animation: spin 0.75s linear infinite;
+      display: none;
+    }
+
+    .btn.loading .spinner {
+      display: inline-block;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .alert {
+      display: none;
+      margin-top: 16px;
+      padding: 13px 16px;
+      border-radius: var(--r-panel);
+      background: var(--sev-critical-bg);
+      border: 1px solid var(--sev-critical-border);
+      color: var(--sev-critical);
+      font-size: 14px;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .alert.show {
+      display: flex;
+    }
+
+    /* Sections */
+    .section {
+      padding-top: 52px;
+      scroll-margin-top: 86px;
+    }
+
+    #history {
+      margin-top: 28px;
+      padding-top: clamp(44px, 5vw, 64px);
+      border-top: 1px solid var(--border);
+    }
+
+    .card.results-flash {
+      animation: resultsFlash 1.2s var(--ease);
+    }
+
+    @keyframes resultsFlash {
+      0% { box-shadow: 0 0 0 0 rgba(11, 79, 255, 0.5), var(--shadow-card); }
+      100% { box-shadow: 0 0 0 16px rgba(11, 79, 255, 0), var(--shadow-card); }
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .section-head h2 {
+      font-size: clamp(28px, 3.2vw, 38px);
+      letter-spacing: -0.04em;
+      line-height: 1.04;
+      color: var(--ink);
+    }
+
+    .section-head p {
+      margin-top: 6px;
+      font-size: 14.5px;
+      color: var(--mute);
+    }
+
+    /* Results */
+    .empty-state {
+      padding: 46px 24px;
+      text-align: center;
+      color: var(--mute);
+      background: var(--paper);
+    }
+
+    .empty-state h3 {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    .results-content {
+      display: none;
+      animation: fadeUp 0.35s var(--ease);
+    }
+
+    .results-content.show {
+      display: block;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .metric-tile {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: var(--r-panel);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .metric-label {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 600;
+      color: var(--mute);
+    }
+
+    .metric-value {
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .metric-note {
+      font-size: 13px;
+      line-height: 1.42;
+      color: var(--mute);
+    }
+
+    .sev-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 27px;
+      padding: 0 11px;
+      border-radius: var(--r-pill);
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .sev-badge .dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .sev-critical {
+      background: var(--sev-critical-bg);
+      border-color: var(--sev-critical-border);
+    }
+    .sev-critical .sev-badge {
+      color: var(--sev-critical);
+      background: rgba(180, 35, 24, 0.08);
+      border-color: var(--sev-critical-border);
+    }
+
+    .sev-high {
+      background: var(--sev-high-bg);
+      border-color: var(--sev-high-border);
+    }
+    .sev-high .sev-badge {
+      color: var(--sev-high);
+      background: rgba(196, 50, 10, 0.08);
+      border-color: var(--sev-high-border);
+    }
+
+    .sev-medium {
+      background: var(--sev-medium-bg);
+      border-color: var(--sev-medium-border);
+    }
+    .sev-medium .sev-badge {
+      color: var(--sev-medium);
+      background: rgba(161, 92, 7, 0.08);
+      border-color: var(--sev-medium-border);
+    }
+
+    .sev-low {
+      background: var(--sev-low-bg);
+      border-color: var(--sev-low-border);
+    }
+    .sev-low .sev-badge {
+      color: var(--sev-low);
+      background: rgba(11, 79, 255, 0.08);
+      border-color: var(--sev-low-border);
+    }
+
+    .sev-none {
+      background: var(--sev-none-bg);
+      border-color: var(--sev-none-border);
+    }
+    .sev-none .sev-badge {
+      color: var(--sev-none);
+      background: rgba(6, 118, 71, 0.08);
+      border-color: var(--sev-none-border);
+    }
+
+    .dot-inline {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex: none;
+    }
+
+    .results-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      gap: 14px;
+    }
+
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: var(--r-panel);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 240px;
+    }
+
+    .panel-fix {
+      background: var(--blue-tint);
+      border-color: var(--blue-border);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .panel-head h3 {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      height: 25px;
+      padding: 0 10px;
+      border-radius: var(--r-pill);
+      font-size: 12px;
+      font-weight: 500;
+      font-family: "JetBrains Mono", monospace;
+      color: var(--blue);
+      background: var(--white);
+      border: 1px solid var(--blue-border);
+    }
+
+    .explanation-text {
+      font-size: 14.5px;
+      line-height: 1.62;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .code-block {
+      flex: 1;
+      margin: 0;
+      padding: 15px 16px;
+      border-radius: 12px;
+      background: var(--white);
+      border: 1px solid var(--border);
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      line-height: 1.62;
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .panel-fix .code-block {
+      border-color: var(--blue-border);
+    }
+
+    /* Past Scans List */
+    .history-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .scan-row {
+      display: grid;
+      grid-template-columns: 64px minmax(0, 1.05fr) minmax(0, 1.25fr) auto;
+      align-items: center;
+      gap: 16px;
+      padding: 14px 22px;
+      background: var(--white);
+      border-bottom: 1px solid var(--border);
+      transition: background 0.16s var(--ease);
+    }
+
+    .scan-row:last-child {
+      border-bottom: 0;
+    }
+
+    .scan-row:hover {
+      background: var(--paper);
+    }
+
+    .scan-id {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: var(--r-pill);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--blue);
+      background: var(--blue-tint);
+      border: 1px solid var(--blue-border);
+      white-space: nowrap;
+      width: fit-content;
+    }
+
+    .scan-code-preview {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12.5px;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 11px;
+    }
+
+    .scan-exp-preview {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .scan-exp-type {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .scan-exp-text {
+      font-size: 13px;
+      color: var(--mute);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .scan-row-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+
+    .history-more {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 13px 22px;
+      background: var(--paper);
+      border-top: 1px solid var(--border);
+    }
+
+    /* Auxia signature Electric Blue Footer */
+    .footer {
+      background: var(--blue);
+      color: #fff;
+      padding: 36px 0;
+    }
+
+    .footer .container {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .footer-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+    }
+
+    .footer-meta {
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    .footer code {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+
+    /* Modal (matches exact cream + blue system) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(12, 15, 30, 0.45);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 760px;
+      max-height: 86vh;
+      overflow-y: auto;
+      background: var(--white);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--r-card);
+      box-shadow: 0 28px 80px rgba(12, 15, 30, 0.22);
+      animation: fadeUp 0.25s var(--ease);
+    }
+
+    .modal-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--white);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      transition: background 0.18s var(--ease);
+    }
+
+    .modal-close:hover {
+      background: var(--oat);
+    }
+
+    .modal-section-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--mute);
+      margin-bottom: 8px;
+    }
+
+    .modal-section + .modal-section {
+      margin-top: 18px;
+    }
+
+    @media (max-width: 900px) {
+      .hero-copy {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+
+      .hero p {
+        justify-self: start;
+      }
+
+      .metrics-grid,
+      .results-split {
+        grid-template-columns: 1fr;
+      }
+
+      .scan-row {
+        grid-template-columns: 1fr;
+        gap: 10px;
+        align-items: stretch;
+      }
+
+      .scan-row-actions {
+        justify-content: flex-start;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .nav-links,
+      .hint {
+        display: none;
+      }
+
+      .editor-wrap {
+        grid-template-columns: 38px minmax(0, 1fr);
+      }
+
+      .actions {
+        width: 100%;
+      }
+
+      .actions .btn {
+        flex: 1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="container">
+      <a href="#top" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 6l-5 6 5 6" />
+            <path d="M16 6l5 6-5 6" />
+            <path d="M13 4l-2 16" />
+          </svg>
+        </span>
+        DeBugger
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#top">Analyzer</a>
+        <a href="#results">Results</a>
+        <a href="#history">Past Scans</a>
+      </nav>
+
+      <div class="nav-right">
+        <div class="pill" id="apiStatus" title="FastAPI Backend Status">
+          <span class="status-dot"></span>
+          <span id="apiStatusText">Connecting…</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero + Code Inspector -->
+    <section class="hero" id="top">
+      <div class="container">
+        <div class="hero-copy">
+          <h1>Catch bugs.<br /><span>Ship clean code.</span></h1>
+          <p>Paste Python code to run syntax checks and AI analysis with severity reasoning, error types, and a copy-ready fix.</p>
+        </div>
+
+        <div class="blue-frame">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-header-title">
+                <span>Code Inspector</span>
+                <span class="pill" style="height:24px; padding:0 9px; font-size:11.5px; background:var(--blue-tint); color:var(--blue); border-color:var(--blue-border);">Python</span>
+              </div>
+              <div class="sample-row">
+                <span class="sample-label">Samples:</span>
+                <button type="button" class="chip-btn" data-sample="syntax">Syntax Error</button>
+                <button type="button" class="chip-btn" data-sample="logic">Zero Division</button>
+                <button type="button" class="chip-btn" data-sample="clean">Clean Code</button>
+              </div>
+            </div>
+
+            <div class="editor-wrap">
+              <div class="gutter" id="lineNumbers" aria-hidden="true">1</div>
+              <textarea
+                id="codeInput"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+                placeholder="def greet(name)&#10;    print('Hi ' + name)"
+                aria-label="Code input"
+              ></textarea>
+            </div>
+
+            <div class="card-footer">
+              <div class="hint">
+                <span class="kbd">Ctrl</span>+<span class="kbd">Enter</span>
+                <span>to analyze</span>
+              </div>
+              <div class="actions">
+                <button type="button" class="btn btn-subtle" id="clearBtn">Clear</button>
+                <button type="button" class="btn btn-primary" id="analyzeBtn">
+                  <span class="spinner" aria-hidden="true"></span>
+                  <span id="analyzeBtnLabel">Analyze Code</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="alert" id="errorAlert" role="alert">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 8v5" />
+            <path d="M12 16h.01" />
+          </svg>
+          <span id="errorAlertText"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section class="section" id="results">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Analysis results</h2>
+            <p>Detected issues, color-coded severity with reasoning, and a suggested fix.</p>
+          </div>
+        </div>
+
+        <div class="card" id="resultsCardWrap">
+          <div class="empty-state" id="resultsEmpty">
+            <h3>No scan yet</h3>
+            <p>Run <strong>Analyze Code</strong> above to inspect your snippet.</p>
+          </div>
+
+          <div class="card-body results-content" id="resultsCard" aria-live="polite">
+            <div class="metrics-grid">
+              <div class="metric-tile">
+                <span class="metric-label">Status</span>
+                <div class="metric-value">
+                  <span class="dot-inline" id="resultStatusDot"></span>
+                  <span id="resultStatusText">—</span>
+                </div>
+                <span class="metric-note" id="resultStatusNote">—</span>
+              </div>
+
+              <div class="metric-tile" id="severityTile">
+                <span class="metric-label">Severity</span>
+                <div class="metric-value">
+                  <span class="sev-badge">
+                    <span class="dot"></span>
+                    <span id="severityLabel">—</span>
+                  </span>
+                </div>
+                <span class="metric-note" id="severityWhy">—</span>
+              </div>
+
+              <div class="metric-tile">
+                <span class="metric-label">Error Type</span>
+                <div class="metric-value" id="errorTypeSummary">—</div>
+                <span class="metric-note" id="errorTypeNote">—</span>
+              </div>
+            </div>
+
+            <div class="results-split">
+              <div class="panel">
+                <div class="panel-head">
+                  <h3>Explanation</h3>
+                </div>
+                <div class="tag-row" id="errorTags"></div>
+                <p class="explanation-text" id="explanationText"></p>
+              </div>
+
+              <div class="panel panel-fix">
+                <div class="panel-head">
+                  <h3>Suggested Fix</h3>
+                  <div class="actions">
+                    <button type="button" class="btn btn-subtle btn-sm" style="background:var(--white);" id="applyFixBtn">Load in Editor</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="copyFixBtn">Copy Fix</button>
+                  </div>
+                </div>
+                <pre class="code-block" id="fixedCodeText"></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Past Scans -->
+    <section class="section" id="history">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Past Scans</h2>
+            <p>Fetched from <code>GET /history</code> on load and refreshed after every scan.</p>
+          </div>
+          <div class="history-controls">
+            <span class="pill" id="historyCount">0 scans</span>
+            <button type="button" class="btn btn-subtle btn-sm" style="background:var(--paper);" id="refreshHistoryBtn">Refresh</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div id="historyList">
+            <div class="empty-state">Loading past scans…</div>
+          </div>
+          <div class="history-more" id="historyMoreWrap" style="display:none;">
+            <button type="button" class="btn btn-subtle btn-sm" style="background:var(--white);" id="toggleHistoryBtn">Show all scans</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-brand">
+        <span class="brand-mark" style="background:rgba(255,255,255,0.2);" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 6l-5 6 5 6" />
+            <path d="M16 6l5 6-5 6" />
+            <path d="M13 4l-2 16" />
+          </svg>
+        </span>
+        DeBugger
+      </div>
+      <div class="footer-meta">Backend: <code>http://127.0.0.1:8000</code></div>
+    </div>
+  </footer>
+
+  <!-- Full Scan Modal -->
+  <div class="modal-backdrop" id="scanModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="card-header">
+        <div>
+          <h3 id="modalTitle" style="font-size:17px; font-weight:600;">Scan Details</h3>
+          <p id="modalSubtitle" style="font-size:12.5px; color:var(--mute); margin-top:2px;"></p>
+        </div>
+        <button type="button" class="modal-close" id="modalCloseBtn" aria-label="Close modal">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="card-body">
+        <div class="modal-section">
+          <div class="modal-section-label">Original Code</div>
+          <pre class="code-block" style="background:var(--paper);" id="modalOrigCode"></pre>
+        </div>
+        <div class="modal-section">
+          <div class="modal-section-label">Explanation</div>
+          <div class="panel" style="padding:14px 16px;">
+            <p class="explanation-text" id="modalExplanation"></p>
+          </div>
+        </div>
+        <div class="modal-section">
+          <div class="modal-section-label">Suggested Fix</div>
+          <pre class="code-block" style="background:var(--blue-tint); border-color:var(--blue-border);" id="modalFixCode"></pre>
+        </div>
+      </div>
+
+      <div class="card-footer" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-subtle btn-sm" style="background:var(--white);" id="modalLoadBtn">Load in Editor</button>
+        <button type="button" class="btn btn-primary btn-sm" id="modalCopyBtn">Copy Fix</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000";
+    const INITIAL_VISIBLE_SCANS = 6;
+    const LAST_SCAN_KEY = "debugger_last_scan";
+    const JUST_ANALYZED_KEY = "debugger_just_analyzed";
+
+    const SAMPLES = {
+      syntax: `def greet(name)\n    print("Hi " + name)\n\ngreet("Alex")`,
+      logic: `def average(numbers):\n    total = 0\n    for n in numbers:\n        total += n\n    return total / len(numbers)\n\nprint(average([]))`,
+      clean: `def is_palindrome(text: str) -> bool:\n    cleaned = "".join(ch.lower() for ch in text if ch.isalnum())\n    return cleaned == cleaned[::-1]\n\nprint(is_palindrome("Race car"))`
+    };
+
+    const ERROR_PATTERNS = [
+      "SyntaxError",
+      "IndentationError",
+      "TabError",
+      "TypeError",
+      "NameError",
+      "ValueError",
+      "ZeroDivisionError",
+      "IndexError",
+      "KeyError",
+      "AttributeError",
+      "ImportError",
+      "ModuleNotFoundError",
+      "RuntimeError",
+      "RecursionError",
+      "UnboundLocalError",
+      "FileNotFoundError",
+      "OverflowError",
+      "MemoryError"
+    ];
+
+    const codeInput = document.getElementById("codeInput");
+    const lineNumbers = document.getElementById("lineNumbers");
+    const analyzeBtn = document.getElementById("analyzeBtn");
+    const analyzeBtnLabel = document.getElementById("analyzeBtnLabel");
+    const clearBtn = document.getElementById("clearBtn");
+    const errorAlert = document.getElementById("errorAlert");
+    const errorAlertText = document.getElementById("errorAlertText");
+
+    const apiStatus = document.getElementById("apiStatus");
+    const apiStatusText = document.getElementById("apiStatusText");
+
+    const resultsEmpty = document.getElementById("resultsEmpty");
+    const resultsCard = document.getElementById("resultsCard");
+    const resultStatusDot = document.getElementById("resultStatusDot");
+    const resultStatusText = document.getElementById("resultStatusText");
+    const resultStatusNote = document.getElementById("resultStatusNote");
+    const severityTile = document.getElementById("severityTile");
+    const severityLabel = document.getElementById("severityLabel");
+    const severityWhy = document.getElementById("severityWhy");
+    const errorTypeSummary = document.getElementById("errorTypeSummary");
+    const errorTypeNote = document.getElementById("errorTypeNote");
+    const errorTags = document.getElementById("errorTags");
+    const explanationText = document.getElementById("explanationText");
+    const fixedCodeText = document.getElementById("fixedCodeText");
+    const copyFixBtn = document.getElementById("copyFixBtn");
+    const applyFixBtn = document.getElementById("applyFixBtn");
+
+    const historyList = document.getElementById("historyList");
+    const historyCount = document.getElementById("historyCount");
+    const historyMoreWrap = document.getElementById("historyMoreWrap");
+    const toggleHistoryBtn = document.getElementById("toggleHistoryBtn");
+    const refreshHistoryBtn = document.getElementById("refreshHistoryBtn");
+
+    const scanModal = document.getElementById("scanModal");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalSubtitle = document.getElementById("modalSubtitle");
+    const modalOrigCode = document.getElementById("modalOrigCode");
+    const modalExplanation = document.getElementById("modalExplanation");
+    const modalFixCode = document.getElementById("modalFixCode");
+    const modalCloseBtn = document.getElementById("modalCloseBtn");
+    const modalLoadBtn = document.getElementById("modalLoadBtn");
+    const modalCopyBtn = document.getElementById("modalCopyBtn");
+
+    let currentFixCode = "";
+    let cachedScans = [];
+    let showAllScans = false;
+    let activeModalScan = null;
+
+    function updateLineNumbers() {
+      const count = codeInput.value.split("\n").length || 1;
+      lineNumbers.textContent = Array.from({ length: count }, (_, i) => i + 1).join("\n");
+    }
+
+    function showError(msg) {
+      errorAlertText.textContent = msg;
+      errorAlert.classList.add("show");
+    }
+
+    function hideError() {
+      errorAlert.classList.remove("show");
+    }
+
+    function setBackendState(state, label) {
+      apiStatus.classList.remove("online", "offline");
+      if (state) apiStatus.classList.add(state);
+      apiStatusText.textContent = label;
+    }
+
+    function titleCase(str) {
+      return String(str).trim().replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+
+    function getSeverityMeta(rawSeverity, hasBugs) {
+      const norm = String(rawSeverity || "").trim().toLowerCase();
+
+      if (!hasBugs && (!norm || norm === "none" || norm === "clean" || norm === "safe")) {
+        return {
+          cls: "sev-none",
+          label: rawSeverity ? titleCase(rawSeverity) : "None",
+          why: "Clean code with no bugs or syntax errors."
+        };
+      }
+      if (norm.includes("crit") || norm.includes("fatal") || norm.includes("blocker") || norm.includes("severe")) {
+        return {
+          cls: "sev-critical",
+          label: titleCase(rawSeverity || "Critical"),
+          why: "Critical risk that crashes execution or compromises safety."
+        };
+      }
+      if (norm.includes("high") || norm.includes("major")) {
+        return {
+          cls: "sev-high",
+          label: titleCase(rawSeverity || "High"),
+          why: "Breaks execution or raises an unhandled exception."
+        };
+      }
+      if (norm.includes("med") || norm.includes("mod") || norm.includes("warn")) {
+        return {
+          cls: "sev-medium",
+          label: titleCase(rawSeverity || "Medium"),
+          why: "May cause wrong output or edge-case failures."
+        };
+      }
+      if (norm.includes("low") || norm.includes("minor") || norm.includes("info") || norm.includes("style")) {
+        return {
+          cls: "sev-low",
+          label: titleCase(rawSeverity || "Low"),
+          why: "Minor issue; code generally still executes."
+        };
+      }
+      if (norm === "none" || norm === "clean" || norm === "safe") {
+        return {
+          cls: "sev-none",
+          label: titleCase(rawSeverity || "None"),
+          why: "No significant issues detected."
+        };
+      }
+      return hasBugs
+        ? {
+            cls: "sev-medium",
+            label: titleCase(rawSeverity || "Medium"),
+            why: "Issue detected that may affect correctness."
+          }
+        : {
+            cls: "sev-none",
+            label: titleCase(rawSeverity || "None"),
+            why: "No bugs detected in this snippet."
+          };
+    }
+
+    function detectErrorTypes(explanation, hasBugs) {
+      const text = String(explanation || "");
+      const found = [];
+
+      for (const err of ERROR_PATTERNS) {
+        if (new RegExp(`\\b${err}\\b`, "i").test(text)) {
+          found.push(err);
+        }
+      }
+
+      if (found.length === 0) {
+        const lower = text.toLowerCase();
+        if (lower.includes("syntax") || lower.includes("colon") || lower.includes("parenthes") || lower.includes("bracket")) {
+          found.push("Syntax Error");
+        } else if (lower.includes("indent")) {
+          found.push("Indentation Error");
+        } else if (lower.includes("divid") && lower.includes("zero")) {
+          found.push("ZeroDivisionError");
+        } else if (lower.includes("case-sensitive") || lower.includes("not defined") || lower.includes("undefined")) {
+          found.push("NameError");
+        } else if (lower.includes("type")) {
+          found.push("Type Error");
+        } else if (lower.includes("logic") || lower.includes("edge case") || lower.includes("infinite loop")) {
+          found.push("Logic Bug");
+        } else if (hasBugs) {
+          found.push("Code Issue");
+        } else {
+          found.push("No Errors");
+        }
+      }
+
+      return found;
+    }
+
+    async function copyToClipboard(text, button, defaultLabel) {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+
+      button.classList.add("copied");
+      button.textContent = "Copied!";
+      setTimeout(() => {
+        button.classList.remove("copied");
+        button.textContent = defaultLabel;
+      }, 1600);
+    }
+
+    function renderResults(report, originalCode) {
+      const hasBugs = Boolean(report.has_bugs);
+      const sev = getSeverityMeta(report.severity, hasBugs);
+      const types = detectErrorTypes(report.explanation, hasBugs);
+      const fixCode = report.fixed_code && report.fixed_code.trim()
+        ? report.fixed_code
+        : originalCode;
+
+      currentFixCode = fixCode;
+
+      resultStatusDot.style.background = hasBugs ? "#d92d20" : "#12b76a";
+      resultStatusText.textContent = hasBugs ? "Bugs Detected" : "No Bugs Found";
+      resultStatusNote.textContent = hasBugs
+        ? "Review the explanation and apply the fix."
+        : "Passed syntax and AI checks.";
+
+      severityTile.className = `metric-tile ${sev.cls}`;
+      severityLabel.textContent = sev.label;
+      severityWhy.textContent = sev.why;
+
+      errorTypeSummary.textContent = types[0];
+      errorTypeNote.textContent = types.length > 1
+        ? `Also noted: ${types.slice(1).join(", ")}`
+        : hasBugs
+          ? "Primary issue identified."
+          : "No errors flagged.";
+
+      errorTags.innerHTML = "";
+      types.forEach((t) => {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = t;
+        errorTags.appendChild(tag);
+      });
+
+      explanationText.textContent = report.explanation || "No explanation returned.";
+      fixedCodeText.textContent = fixCode;
+
+      resultsEmpty.style.display = "none";
+      resultsCard.classList.remove("show");
+      void resultsCard.offsetWidth;
+      resultsCard.classList.add("show");
+    }
+
+    function renderHistory(scans) {
+      cachedScans = Array.isArray(scans) ? scans : [];
+      historyCount.textContent = `${cachedScans.length} ${cachedScans.length === 1 ? "scan" : "scans"}`;
+      historyList.innerHTML = "";
+
+      if (cachedScans.length === 0) {
+        historyMoreWrap.style.display = "none";
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.innerHTML = "<h3>No scans yet</h3><p>Analyze a snippet above to record your first scan.</p>";
+        historyList.appendChild(empty);
+        return;
+      }
+
+      const visible = showAllScans ? cachedScans : cachedScans.slice(0, INITIAL_VISIBLE_SCANS);
+
+      visible.forEach((scan) => {
+        const row = document.createElement("div");
+        row.className = "scan-row";
+
+        const idEl = document.createElement("span");
+        idEl.className = "scan-id";
+        idEl.textContent = `#${scan.id}`;
+
+        const codePreview = document.createElement("div");
+        codePreview.className = "scan-code-preview";
+        const firstLine = (scan.code || "").replace(/\s+/g, " ").trim();
+        codePreview.textContent = firstLine || "(empty)";
+
+        const expWrap = document.createElement("div");
+        expWrap.className = "scan-exp-preview";
+
+        const inferred = detectErrorTypes(scan.explanation, true);
+        const typeEl = document.createElement("span");
+        typeEl.className = "scan-exp-type";
+        typeEl.textContent = inferred[0];
+
+        const expEl = document.createElement("span");
+        expEl.className = "scan-exp-text";
+        expEl.textContent = scan.explanation || "No explanation recorded.";
+
+        expWrap.appendChild(typeEl);
+        expWrap.appendChild(expEl);
+
+        const actions = document.createElement("div");
+        actions.className = "scan-row-actions";
+
+        const detailsBtn = document.createElement("button");
+        detailsBtn.type = "button";
+        detailsBtn.className = "btn btn-subtle btn-sm";
+        detailsBtn.textContent = "Details";
+        detailsBtn.addEventListener("click", () => openModal(scan));
+
+        const loadBtn = document.createElement("button");
+        loadBtn.type = "button";
+        loadBtn.className = "btn btn-subtle btn-sm";
+        loadBtn.textContent = "Load";
+        loadBtn.addEventListener("click", () => {
+          codeInput.value = scan.code || "";
+          updateLineNumbers();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          codeInput.focus();
+        });
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "btn btn-primary btn-sm";
+        copyBtn.textContent = "Copy Fix";
+        copyBtn.addEventListener("click", () => {
+          copyToClipboard(scan.fixed_code || "", copyBtn, "Copy Fix");
+        });
+
+        actions.appendChild(detailsBtn);
+        actions.appendChild(loadBtn);
+        actions.appendChild(copyBtn);
+
+        row.appendChild(idEl);
+        row.appendChild(codePreview);
+        row.appendChild(expWrap);
+        row.appendChild(actions);
+
+        historyList.appendChild(row);
+      });
+
+      if (cachedScans.length > INITIAL_VISIBLE_SCANS) {
+        historyMoreWrap.style.display = "flex";
+        toggleHistoryBtn.textContent = showAllScans
+          ? "Show recent only"
+          : `Show all ${cachedScans.length} scans`;
+      } else {
+        historyMoreWrap.style.display = "none";
+      }
+    }
+
+    function openModal(scan) {
+      activeModalScan = scan;
+      const inferred = detectErrorTypes(scan.explanation, true);
+      modalTitle.textContent = `Scan #${scan.id}`;
+      modalSubtitle.textContent = `Detected: ${inferred.join(", ")}`;
+      modalOrigCode.textContent = scan.code || "";
+      modalExplanation.textContent = scan.explanation || "";
+      modalFixCode.textContent = scan.fixed_code || "";
+      scanModal.classList.add("open");
+    }
+
+    function closeModal() {
+      scanModal.classList.remove("open");
+      activeModalScan = null;
+    }
+
+    async function fetchHistory() {
+      try {
+        const res = await fetch(`${API_BASE}/history`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        setBackendState("online", "API Connected");
+        renderHistory(data);
+      } catch {
+        setBackendState("offline", "API Offline");
+        historyMoreWrap.style.display = "none";
+        historyList.innerHTML = "";
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = `Could not reach ${API_BASE}/history. Make sure FastAPI is running.`;
+        historyList.appendChild(empty);
+      }
+    }
+
+    function scrollToResults() {
+      const section = document.getElementById("results");
+      const navH = document.querySelector(".nav")?.offsetHeight || 74;
+      const top = Math.max(0, window.scrollY + section.getBoundingClientRect().top - navH - 6);
+      window.scrollTo({ top, behavior: "smooth" });
+    }
+
+    function flashResults() {
+      const wrap = document.getElementById("resultsCardWrap");
+      if (!wrap) return;
+      wrap.classList.remove("results-flash");
+      void wrap.offsetWidth;
+      wrap.classList.add("results-flash");
+    }
+
+    function showResultsNow() {
+      requestAnimationFrame(() => {
+        scrollToResults();
+        flashResults();
+      });
+    }
+
+    function clearHash() {
+      if (!location.hash) return;
+      try {
+        window.history.replaceState(null, "", location.pathname + location.search);
+      } catch {
+        // Ignore restricted history access
+      }
+    }
+
+    function saveLastScan(report, code) {
+      try {
+        sessionStorage.setItem(LAST_SCAN_KEY, JSON.stringify({ report, code }));
+        sessionStorage.setItem(JUST_ANALYZED_KEY, String(Date.now()));
+      } catch {
+        // Ignore storage errors (e.g., restricted context)
+      }
+    }
+
+    function restoreLastScan() {
+      try {
+        const raw = sessionStorage.getItem(LAST_SCAN_KEY);
+        if (!raw) return;
+        const { report, code } = JSON.parse(raw);
+        if (!report) return;
+
+        if (!codeInput.value && typeof code === "string") {
+          codeInput.value = code;
+          updateLineNumbers();
+        }
+        renderResults(report, code || "");
+
+        const ts = Number(sessionStorage.getItem(JUST_ANALYZED_KEY) || 0);
+        sessionStorage.removeItem(JUST_ANALYZED_KEY);
+        if (ts && Date.now() - ts < 10000) {
+          showResultsNow();
+        }
+      } catch {
+        // Ignore invalid stored state
+      }
+    }
+
+    async function analyzeCode() {
+      const code = codeInput.value;
+      if (!code.trim()) {
+        showError("Paste some Python code before clicking Analyze Code.");
+        codeInput.focus();
+        return;
+      }
+
+      hideError();
+      analyzeBtn.disabled = true;
+      analyzeBtn.classList.add("loading");
+      analyzeBtnLabel.textContent = "Analyzing…";
+
+      try {
+        const res = await fetch(`${API_BASE}/analyzer`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code })
+        });
+
+        if (!res.ok) {
+          const detail = await res.text().catch(() => "");
+          throw new Error(`HTTP ${res.status}${detail ? ": " + detail : ""}`);
+        }
+
+        const report = await res.json();
+        setBackendState("online", "API Connected");
+        saveLastScan(report, code);
+        renderResults(report, code);
+
+        await fetchHistory();
+        sessionStorage.removeItem(JUST_ANALYZED_KEY);
+        clearHash();
+        showResultsNow();
+      } catch (err) {
+        setBackendState("offline", "API Offline");
+        showError(`Analysis failed (${err.message}). Make sure FastAPI is running at ${API_BASE}.`);
+      } finally {
+        analyzeBtn.disabled = false;
+        analyzeBtn.classList.remove("loading");
+        analyzeBtnLabel.textContent = "Analyze Code";
+      }
+    }
+
+    codeInput.addEventListener("input", updateLineNumbers);
+    codeInput.addEventListener("scroll", () => {
+      lineNumbers.scrollTop = codeInput.scrollTop;
+    });
+
+    codeInput.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const start = codeInput.selectionStart;
+        const end = codeInput.selectionEnd;
+        codeInput.value =
+          codeInput.value.substring(0, start) +
+          "    " +
+          codeInput.value.substring(end);
+        codeInput.selectionStart = codeInput.selectionEnd = start + 4;
+        updateLineNumbers();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        analyzeCode();
+      }
+    });
+
+    document.querySelectorAll("[data-sample]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-sample");
+        if (SAMPLES[key]) {
+          codeInput.value = SAMPLES[key];
+          updateLineNumbers();
+          hideError();
+          codeInput.focus();
+        }
+      });
+    });
+
+    clearBtn.addEventListener("click", () => {
+      codeInput.value = "";
+      updateLineNumbers();
+      hideError();
+      codeInput.focus();
+    });
+
+    analyzeBtn.addEventListener("click", analyzeCode);
+    refreshHistoryBtn.addEventListener("click", fetchHistory);
+
+    toggleHistoryBtn.addEventListener("click", () => {
+      showAllScans = !showAllScans;
+      renderHistory(cachedScans);
+    });
+
+    copyFixBtn.addEventListener("click", () => {
+      if (!currentFixCode) return;
+      copyToClipboard(currentFixCode, copyFixBtn, "Copy Fix");
+    });
+
+    applyFixBtn.addEventListener("click", () => {
+      if (!currentFixCode) return;
+      codeInput.value = currentFixCode;
+      updateLineNumbers();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      codeInput.focus();
+    });
+
+    modalCloseBtn.addEventListener("click", closeModal);
+    scanModal.addEventListener("click", (e) => {
+      if (e.target === scanModal) closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && scanModal.classList.contains("open")) closeModal();
+    });
+
+    modalLoadBtn.addEventListener("click", () => {
+      if (!activeModalScan) return;
+      codeInput.value = activeModalScan.code || "";
+      updateLineNumbers();
+      closeModal();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      codeInput.focus();
+    });
+
+    modalCopyBtn.addEventListener("click", () => {
+      if (!activeModalScan) return;
+      copyToClipboard(activeModalScan.fixed_code || "", modalCopyBtn, "Copy Fix");
+    });
+
+    updateLineNumbers();
+    restoreLastScan();
+    fetchHistory();
+  </script>
+</body>
+</html>
